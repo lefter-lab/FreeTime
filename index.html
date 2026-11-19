@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#f5f8fc">
+<title>Седмичен график — администратор, гости и Google Calendar</title>
+<style>
+:root{--navy:#172e51;--muted:#66788f;--line:#d7e2ee;--teal:#009d7d;--teal-dark:#006e59;--bg:#f5f8fc;--head:#eaf2fe}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--navy);font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.app{max-width:1570px;margin:auto;padding:23px 22px 42px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:clamp(23px,2.5vw,34px);margin:0 0 5px;letter-spacing:-.025em}
+.subtitle{color:#64768b;font-size:13px;margin:0;line-height:1.55}
+.actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+button{font:inherit;cursor:pointer}
+.btn{border:1px solid #c8d8e8;border-radius:10px;padding:9px 12px;background:#fff;color:var(--navy);font-weight:670;font-size:13px;transition:background .15s,border-color .15s}
+.btn:hover:not(:disabled){background:#edf5ff;border-color:#8aafcf}
+.btn:focus-visible{outline:3px solid #79b8e5;outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{color:white;background:var(--teal);border-color:var(--teal)}
+.btn.primary:hover{background:#007e64}
+.btn.danger{color:#b42330;border-color:#f4c3ca;background:#fff6f6}
+.btn.toggle-on{background:#18375f;color:#fff;border-color:#18375f}
+.legend-line{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 13px}
+.legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font-size:13px;color:#50667e}
+.key{display:inline-flex;align-items:center;gap:8px}
+.swatch{display:inline-block;width:27px;height:18px;border-radius:5px;border:2px solid var(--teal);background:#fff}
+.swatch.busy{border-color:#c3cfdf;background:repeating-linear-gradient(135deg,#f7f9fc 0 7px,#e4eaf3 7px 12px)}
+.legend-note{font-size:12px;color:#61738b}
+.scrollwrap{overflow:auto;border:1px solid #d3dfeb;border-radius:15px;background:#fff;box-shadow:0 9px 30px rgba(37,68,116,.07);max-height:calc(100vh - 218px);min-height:520px}
+.calendar{min-width:1190px}
+.days{display:grid;grid-template-columns:76px repeat(7,minmax(155px,1fr));position:sticky;top:0;z-index:8;background:var(--head);box-shadow:0 2px 8px rgba(30,60,90,.10)}
+.day-title{padding:15px 5px;text-align:center;font-size:17px;font-weight:760;border-left:1px solid #cbd9ea}
+.day-title:first-child{border-left:0}
+.day-title .day-date{display:block;font-size:12px;color:#446180;font-weight:620;white-space:nowrap;margin-top:4px}
+.month-strip{position:sticky;top:0;z-index:9;height:40px;display:grid;grid-template-columns:76px 1fr;background:#dbeafa;border-bottom:1px solid #c4d6ea;color:#1c426c;box-shadow:0 1px 5px #18375f15}
+.month-strip[hidden],.date-controls[hidden]{display:none!important}
+.month-strip .month-blank{border-right:1px solid #c7d8e8}
+.month-strip .month-title{text-align:center;align-self:center;font-weight:800;font-size:17px;letter-spacing:.015em}
+.calendar.has-dates .days{top:40px}
+.date-controls{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:11px;padding:10px 12px;background:#eef5ff;border:1px solid #d4e2f3;border-radius:11px}
+.date-controls label{font-weight:720;font-size:13px;color:#334e70}
+.date-controls input{border:1px solid #b4cbdf;border-radius:9px;background:white;padding:7px 10px;min-height:37px;color:#172e51;font:inherit;font-size:13px}
+.date-controls .date-hint{font-size:12px;color:#58718d;margin-left:6px}
+
+.day-title.time-title{color:#537299;font-size:18px}
+.grid-body{display:grid;grid-template-columns:76px repeat(7,minmax(155px,1fr));height:720px}
+.axis{position:relative;border-right:1px solid var(--line);background:#fafcff;z-index:2}
+.tick{position:absolute;left:0;right:0;transform:translateY(-50%);font-size:13px;font-weight:700;color:#526a89;text-align:center;pointer-events:none}
+.tick.first{transform:translateY(3px)} .tick.last{transform:translateY(-100%)}
+.lane{position:relative;min-height:720px;border-right:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0,transparent 59px,#dbe5f0 59px,#dbe5f0 60px);user-select:none;cursor:crosshair}
+.lane:last-child{border-right:0}
+.lane.hover-lane{background-color:#e7f9f3}
+.slot{position:absolute;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:3px 4px;min-height:19px;line-height:1.22;cursor:grab;touch-action:none;z-index:3}
+.slot:active{cursor:grabbing}
+.slot.free{background:white;border:2px solid #00a880;box-shadow:0 1px 3px rgba(0,145,104,.12)}
+.slot.busy{background:repeating-linear-gradient(135deg,#fafcff 0px,#fafcff 8px,#e6ebf3 8px,#e6ebf3 14px);border:2px solid #cbd6e5;color:#53627a}
+.slot:hover,.slot:focus-visible{z-index:5;border-color:#087b9e;outline:0;box-shadow:0 3px 15px #124c6b30}
+.slot.free:hover{background:#eafff8}
+.slot .hours{font-size:clamp(11px,1.05vw,15px);font-weight:760;white-space:nowrap;font-variant-numeric:tabular-nums}
+.slot.busy .hours{color:#586b83;font-size:clamp(10px,.95vw,14px);font-weight:680}
+.slot .slot-label{font-size:13px;font-weight:790;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:4px;color:#113b42}
+.slot.busy .slot-label{color:#253650}
+.slot.narrow .slot-label{font-size:11px}
+.slot.narrow .hours{white-space:normal;overflow-wrap:anywhere;font-size:11px}
+.slot.compact .slot-label{font-size:11px;margin-bottom:1px}
+.slot.compact .hours{font-size:11px}
+.slot.drag-source{opacity:.24}
+.slot.read-only{cursor:default;opacity:.93}
+.slot.read-only:hover{border-color:#cbd6e5;box-shadow:none}
+.slot.read-only.free:hover{border-color:#00a880;background:#fff}
+.drag-ghost{position:fixed;z-index:200;pointer-events:none;background:#edfff9;border:2px dashed #00a880;border-radius:11px;display:flex;align-items:center;justify-content:center;text-align:center;color:#025a47;font-weight:800;box-shadow:0 9px 28px #0b5b4e38;max-width:170px;padding:4px}
+.drag-ghost.busy{background:#f2f5fa;border-color:#798baa;color:#304461}
+.drop-preview{position:absolute;background:#dcfff1;border:2px dashed #008f72;border-radius:10px;z-index:6;pointer-events:none;display:grid;place-items:center;font-size:11px;font-weight:800;color:#056e55;text-align:center}
+.drop-preview.invalid{background:#ffe9eb;border-color:#d44452;color:#af2635}
+.help{margin-top:13px;color:#5e7188;font-size:13px;line-height:1.65}
+.help b{color:#1a426b}
+.privacy-note{font-size:12px;color:#62768b;margin-top:5px}
+#message{position:fixed;bottom:18px;left:50%;transform:translate(-50%,40px);background:#172e51;color:#fff;padding:12px 18px;border-radius:12px;box-shadow:0 9px 28px #172e5155;font-size:14px;max-width:min(94vw,680px);z-index:300;pointer-events:none;opacity:0;transition:opacity .2s,transform .2s;text-align:center}
+#message.show{opacity:1;transform:translate(-50%,0)} #message.error{background:#ac283a}
+.backdrop{position:fixed;inset:0;background:#14243a8c;display:grid;place-items:center;z-index:150;padding:16px}
+.backdrop[hidden]{display:none}
+.modal{max-width:485px;width:100%;border-radius:18px;background:#fff;padding:24px;box-shadow:0 18px 70px #14243a55}
+.modal h2{font-size:22px;margin:0 0 6px}
+.modal p{color:#6a7b90;margin:0 0 15px;font-size:13px;line-height:1.5}
+.field{margin-top:13px}
+.field label{display:block;font-size:13px;font-weight:740;margin-bottom:6px;color:#3e526d}
+.field select,.field input{display:block;width:100%;height:43px;border:1px solid #bbcde0;border-radius:9px;padding:8px 12px;background:white;font-size:15px;color:#142d50}
+.field .note{color:#74869c;font-size:12px;margin-top:5px}
+.two-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.modal-buttons{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:22px}
+.modal-buttons .btn{font-size:14px}
+.error-msg{color:#b91e36;background:#fff2f3;border-radius:7px;padding:10px;font-size:13px;margin-top:14px}
+.error-msg[hidden]{display:none}
+#fileImport,#icsImport{display:none}
+.identity{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:7px}
+.identity-badge{background:#e9f6f2;color:#095c4c;border:1px solid #a6dacc;padding:7px 10px;border-radius:10px;font-size:12px;font-weight:750;max-width:290px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:1;min-width:280px}
+.auth-hint{background:#f2f6fc;border:1px solid #cfdeec;border-radius:9px;padding:10px 12px;font-size:12px;color:#415872;line-height:1.5}
+.modal.auth-modal{max-width:440px}
+.admin-guests{max-height:220px;overflow:auto;border:1px solid #d7e2ec;border-radius:8px;padding:8px 14px;margin-top:8px;font-size:13px}
+.admin-guests div{padding:7px 0;border-bottom:1px solid #ebf1f6}
+.admin-guests div:last-child{border:0}
+.role-lock{font-size:12px;color:#506b81;line-height:1.5}
+#viewport:fullscreen{height:100vh!important;max-height:none!important;min-height:0!important;border-radius:0;background:white}
+#viewport.fallback-fullscreen{position:fixed;inset:0;z-index:125;max-height:none!important;min-height:0!important;height:100vh;background:#fff;border-radius:0}
+#exitFullscreen{display:none;position:fixed;top:12px;right:14px;z-index:90;background:#18375f;color:white;border:1px solid #142c4d;box-shadow:0 6px 18px #1d3d5f5e}
+#viewport:fullscreen #exitFullscreen,#viewport.fallback-fullscreen #exitFullscreen{display:block}
+#viewport:fullscreen .days,#viewport.fallback-fullscreen .days{padding-right:4px}
+
+@media(max-width:650px){.app{padding:14px 9px 34px}.top{gap:9px}.actions{gap:6px}.btn{padding:8px 9px;font-size:12px}.legend{gap:9px;font-size:12px}.scrollwrap{max-height:66vh}.day-title{font-size:16px}.modal{padding:19px}.privacy-note{font-size:11px}}
+@media print{
+ body{background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .app{padding:0;max-width:none}.top{margin-bottom:8px}.actions,.help,.privacy-note,.legend-note,.identity{display:none}
+ .scrollwrap{max-height:none;min-height:0;overflow:visible;border:none;box-shadow:none}
+ .calendar{min-width:0}.days,.grid-body{grid-template-columns:55px repeat(7,minmax(0,1fr))}
+ .day-title{font-size:12px;padding:10px 1px}.day-title .day-date{font-size:9px;margin-top:3px}
+ .month-strip{height:27px;grid-template-columns:55px 1fr;box-shadow:none}.month-strip .month-title{font-size:13px}.calendar.has-dates .days{top:0}
+ .date-controls{display:none!important}.grid-body,.lane{height:720px;min-height:720px}
+ .slot{padding:2px 1px}.slot .hours,.slot.busy .hours{font-size:9px}.slot .slot-label{font-size:10px}
+ .slot.narrow .hours{font-size:8px}.tick{font-size:9px}h1{font-size:21px}
+ @page{size:landscape;margin:7mm}
+}
+</style>
+</head>
+<body>
+<main class="app">
+<header class="top">
+ <div><h1>Седмичен график</h1><p class="subtitle">Редактирай, мести и изтривай заети и свободни часове. Добавянето на име в свободен час го превръща в зает.</p></div>
+ <div class="top-right"><div class="identity"><span id="identityBadge" class="identity-badge" hidden></span><button id="switchGuestBtn" class="btn" hidden title="Излез и влез с друг гост">Смени гост</button><button id="guestsBtn" class="btn" hidden title="Списък на гостите">Гости</button></div>
+ <nav class="actions" aria-label="Управление на графика">
+  <button class="btn primary" id="addBtn">＋ Добави</button>
+  <button class="btn" id="undoBtn" title="Отмени последната промяна">↶ Отмени</button>
+  <button class="btn" id="namesBtn" aria-pressed="false" title="Скрий всички имена/инициали за анонимно споделяне">◉ Скрий имената</button>
+  <button class="btn" id="datesBtn" aria-pressed="false" title="Покажи или скрий месеца и датите на седмицата">▦ Покажи датите</button>
+  <button class="btn" id="fullscreenBtn" title="Покажи само календара на цял екран">⛶ Цял екран</button>
+  <button class="btn" id="pngBtn" title="Изтегли изображение за споделяне">▧ PNG</button>
+  <button class="btn" id="icsExportBtn" title="Google Calendar: файл .ics за избраната седмица">⇩ Google .ics</button>
+  <button class="btn" id="icsImportBtn" title="Импорт от Google Calendar .ics, само администратор">⇧ Google .ics</button>
+  <button class="btn" id="exportBtn" title="Резервно копие с имената и всички данни">⇩ JSON</button>
+  <button class="btn" id="importBtn" title="Възстанови резервно копие">⇧ Импорт</button>
+  <button class="btn" id="printBtn">▤ Печат / PDF</button>
+  <button class="btn" id="resetBtn" title="Върни първоначалния график">Нулирай</button>
+ </nav></div>
+</header>
+<div class="date-controls" id="dateControls" hidden>
+ <label for="weekDate">Дата от седмицата:</label>
+ <button type="button" class="btn" id="prevWeekBtn" title="Предишна седмица">← 7 дни</button>
+ <input type="date" id="weekDate" aria-label="Избери дата; приложението ще намери понеделника" min="1900-01-01" max="2100-12-31">
+ <button type="button" class="btn" id="nextWeekBtn" title="Следваща седмица">7 дни →</button>
+ <span class="date-hint">Избери произволна дата — ще се покаже цялата седмица от понеделник.</span>
+</div>
+<div class="legend-line">
+ <div class="legend"><span class="key"><i class="swatch"></i> Свободен — мести / редактирай</span><span class="key"><i class="swatch busy"></i> Зает — мести / редактирай</span></div>
+ <span class="legend-note" id="stats" aria-live="polite"></span>
+</div>
+<div class="scrollwrap" id="viewport" role="region" aria-label="Седмичен график. Превърти хоризонтално при нужда" tabindex="0">
+ <button type="button" class="btn" id="exitFullscreen">✕ Изход от цял екран</button>
+ <section class="calendar" aria-label="График">
+  <div class="month-strip" id="monthStrip" hidden><div class="month-blank"></div><div class="month-title" id="monthTitle"></div></div>
+  <div class="days" id="dayHeaders"><div class="day-title time-title">◷</div></div>
+  <div class="grid-body"><div class="axis" id="timeAxis"></div><div id="lanes" style="display:contents"></div></div>
+ </section>
+</div>
+<p class="help"><b>Управление:</b> Администраторът редактира всички. Гостът може да резервира общ свободен час, а после да редактира, премества или освобождава само своите. Влачи достъпно квадратче към друг ден или час (стъпка 10 минути). Натисни квадратчето, за да смениш типа, името, деня или времето, или за да го изтриеш. <b>Натисни празно място</b> в графика, за да добавиш свободен или зает час точно там. <b>Добавиш ли име на свободен час, той автоматично става зает и защрихован.</b> С „Покажи датите“ можеш да избереш седмица и да виждаш месеца и датите под дните. Промените се пазят автоматично в този браузър.</p>
+<p class="privacy-note">При гост чуждите имена винаги са скрити (включително в PNG). JSON архивите са само за администратора и могат да съдържат имена и данни за възстановяване на ПИН акаунти. Файловете .ics са съвместими с Google Calendar и използват избраната седмица — този график остава седмичен шаблон, а не многоседмичен календар.</p>
+<input id="fileImport" type="file" accept="application/json,.json">
+<input id="icsImport" type="file" accept="text/calendar,.ics">
+</main>
+<div class="backdrop" id="backdrop" hidden>
+ <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dialogTitle">
+  <h2 id="dialogTitle">Редактиране на час</h2>
+  <p>Въведеш ли име в свободно поле, то автоматично се маркира като заето и се защрихова след запазване.</p>
+  <form id="editor">
+   <div class="two-cols">
+    <div class="field"><label for="editType">Вид на часа</label><select id="editType"><option value="free">Свободен</option><option value="busy">Зает (защрихован)</option></select></div>
+    <div class="field"><label for="editDay">Ден от седмицата</label><select id="editDay"></select></div>
+   </div>
+   <div id="ownerInfo" class="auth-hint" hidden></div>
+   <div class="field"><label for="editLabel">Име / инициали (по желание)</label><input id="editLabel" type="text" maxlength="60" autocomplete="off" placeholder="Напр. Дмч, Иван, консултация"><div class="note" id="nameHint" aria-live="polite">Име в свободен час → зает (защрихован). За да го освободиш, изтрий името и избери „Свободен“. Анонимният режим скрива само имената.</div></div>
+   <div class="two-cols">
+    <div class="field"><label for="editStart">Начало</label><input id="editStart" type="time" step="600" required></div>
+    <div class="field"><label for="editEnd">Край</label><input id="editEnd" type="time" step="600" required></div>
+   </div>
+   <div id="formError" class="error-msg" hidden></div>
+   <div class="modal-buttons"><button type="button" class="btn danger" id="deleteBtn">Изтрий</button><button type="button" class="btn" id="cancelBtn">Отказ</button><button type="submit" class="btn primary">Запази</button></div>
+  </form>
+ </div>
+</div>
+<div class="backdrop" id="authBackdrop" aria-hidden="false">
+ <div class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <h2 id="authTitle">Вход в графика</h2>
+  <p id="authIntro">Въведи име и 4-цифрен ПИН.</p>
+  <form id="authForm" autocomplete="off">
+   <div class="field" id="authRoleField"><label for="authRole">Роля</label><select id="authRole"><option value="guest">Гост</option><option value="admin">Администратор</option></select></div>
+   <div class="field" id="authNameField"><label for="authName">Име</label><input id="authName" maxlength="48" placeholder="Твоето име" autocomplete="off" required></div>
+   <div class="field"><label for="authPin">ПИН (точно 4 цифри)</label><input id="authPin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required placeholder="••••"></div>
+   <div class="auth-hint" id="authHint">Гостите виждат само своите имена и резервации. Другите заети часове са анонимни.</div>
+   <div class="error-msg" id="authError" hidden></div>
+   <div class="modal-buttons"><button type="submit" class="btn primary" id="authSubmit">Влез</button></div>
+  </form>
+  <p class="privacy-note">Локален файл: ПИН и роли ограничават достъпа само през интерфейса на този браузър. Няма сървърна автентикация или криптиране на данните; не изпращай HTML/JSON резервни копия като защитени файлове.</p>
+ </div>
+</div>
+<div class="backdrop" id="guestsBackdrop" hidden>
+ <div class="modal" role="dialog" aria-modal="true" aria-labelledby="guestsTitle">
+  <h2 id="guestsTitle">Регистрирани гости</h2><p>Имена на гостите и брой заети часове. ПИН кодовете не се показват.</p>
+  <div class="admin-guests" id="guestsList"></div>
+  <div class="modal-buttons"><button class="btn primary" id="closeGuestsBtn">Затвори</button></div>
+ </div>
+</div>
+<div id="message" role="status" aria-live="polite"></div>
+<script>
+(()=>{'use strict';
+const DAYS=['Понеделник','Вторник','Сряда','Четвъртък','Петък','Събота','Неделя'];
+const START=600,END=1320,STORAGE='sedmichen_grafik_v3',LEGACY='sedmichen_grafik_svobodni_v2';
+const AUTH_STORE='sedmichen_grafik_accounts_v1',SESSION_STORE='sedmichen_grafik_auth_session_v1',TIMEZONE='Europe/Sofia';
+const INITIAL_BUSY=[
+{id:'b1',day:0,start:600,end:840,label:'Мтк'},
+{id:'b2',day:0,start:960,end:1040,label:'Дмч'},
+{id:'b3',day:0,start:1140,end:1260,label:'Лк'},
+{id:'b4',day:1,start:600,end:780,label:'Днц'},
+{id:'b5',day:2,start:600,end:780,label:'Vs'},
+{id:'b6',day:2,start:960,end:1040,label:'Дмч'},
+{id:'b7',day:3,start:600,end:780,label:'Дн'},
+{id:'b8',day:4,start:750,end:930,label:'Хр П'},
+{id:'b9',day:4,start:900,end:960,label:'Дмч'},
+{id:'b10',day:5,start:600,end:780,label:'Snm'},
+{id:'b11',day:5,start:780,end:900,label:'Мта'},
+{id:'b12',day:6,start:630,end:780,label:'Пм'},
+{id:'b13',day:6,start:1200,end:1320,label:'Сш'}
+].map(x=>({...x,type:'busy'}));
+const INITIAL_FREE=[
+[0,840,960],
+[1,780,900],[1,900,1020],[1,1020,1140],[1,1140,1260],
+[2,780,900],[2,1080,1200],[2,1200,1320],
+[3,780,900],[3,900,1020],[3,1020,1140],[3,1140,1260],
+[4,600,720],[4,1020,1140],[4,1140,1260],
+[5,960,1080],[5,1080,1200],
+[6,780,900],[6,900,1020],[6,1020,1170]
+].map((x,i)=>({id:'f'+(i+1),type:'free',day:x[0],start:x[1],end:x[2],label:''}));
+const INITIAL=[...INITIAL_BUSY,...INITIAL_FREE];
+const clone=x=>JSON.parse(JSON.stringify(x));
+const $=selector=>document.querySelector(selector);
+const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+const pad2=n=>String(n).padStart(2,'0');
+const isoLocal=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+function dateLocal(iso){
+ if(typeof iso!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(iso))return null;
+ const [year,month,day]=iso.split('-').map(Number);
+ if(year<1900||year>2100)return null;
+ const date=new Date(year,month-1,day,12);
+ return date.getFullYear()===year&&date.getMonth()===month-1&&date.getDate()===day?date:null;
+}
+function initialWeekStart(){const date=new Date();date.setHours(12,0,0,0);date.setDate(date.getDate()-((date.getDay()+6)%7));return isoLocal(date);}
+function mondayOfWeek(iso){const date=dateLocal(iso);if(!date)return initialWeekStart();date.setDate(date.getDate()-((date.getDay()+6)%7));return isoLocal(date);}
+function dateForWeekday(day){const date=dateLocal(weekStart)||dateLocal(initialWeekStart());date.setDate(date.getDate()+day);return date;}
+const dateFormatter=new Intl.DateTimeFormat('bg-BG',{day:'numeric',month:'long'});
+const monthFormatter=new Intl.DateTimeFormat('bg-BG',{month:'long'});
+const capitalize=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function monthRangeTitle(){
+ const a=dateForWeekday(0),b=dateForWeekday(6);
+ const am=capitalize(monthFormatter.format(a)),bm=capitalize(monthFormatter.format(b));
+ if(a.getFullYear()!==b.getFullYear())return `${am} ${a.getFullYear()} – ${bm} ${b.getFullYear()}`;
+ return a.getMonth()===b.getMonth()?`${am} ${a.getFullYear()}`:`${am} – ${bm} ${a.getFullYear()}`;
+}
+const parse=s=>{if(!/^\d\d:\d\d$/.test(s))return NaN;const [h,m]=s.split(':').map(Number);return h*60+m;};
+const overlap=(a,b)=>a.day===b.day&&a.start<b.end&&b.start<a.end;
+const sameTime=(a,b)=>a&&b&&a.day===b.day&&a.start===b.start&&a.end===b.end;
+const normalize=(x,i)=>({id:String(x.id||'i'+i),type:x.type==='busy'?'busy':'free',day:Number(x.day),start:Number(x.start),end:Number(x.end),label:String(x.label??'').slice(0,60),ownerId:typeof x.ownerId==='string'?x.ownerId:'',icsUid:typeof x.icsUid==='string'?x.icsUid.slice(0,240):''});
+function isValidShape(x){return (x.type==='free'||x.type==='busy')&&Number.isInteger(x.day)&&x.day>=0&&x.day<7&&Number.isInteger(x.start)&&Number.isInteger(x.end)&&x.start>=START&&x.end<=END&&x.start<x.end&&x.label.length<=60;}
+function load(){
+ try{
+  const data=JSON.parse(localStorage.getItem(STORAGE));
+  if(Array.isArray(data?.events)&&data.events.length<=350){const events=data.events.map(normalize);if(events.every(isValidShape)&&new Set(events.map(x=>x.id)).size===events.length)return {events,showNames:data.showNames!==false,showDates:data.showDates===true,weekStart:mondayOfWeek(data.weekStart)};}
+ }catch{}
+ try{
+  const data=JSON.parse(localStorage.getItem(LEGACY));
+  if(Array.isArray(data?.free)&&data.free.length<=300){const old=data.free.map((x,i)=>normalize({...x,id:'m'+i,type:'free'},i));if(old.every(isValidShape))return {events:[...clone(INITIAL_BUSY),...old],showNames:true,showDates:false,weekStart:initialWeekStart()};}
+ }catch{}
+ return {events:clone(INITIAL),showNames:true,showDates:false,weekStart:initialWeekStart()};
+}
+const loaded=load();let events=loaded.events,showNames=loaded.showNames,showDates=loaded.showDates,weekStart=loaded.weekStart,history=[],editing=null,drag=null,messageTimer=null,idSeq=0;
+let accounts=loadAccounts(),identity=null;
+function persist(){try{localStorage.setItem(STORAGE,JSON.stringify({version:5,events,showNames,showDates,weekStart}));}catch{toast('Браузърът не разрешава автоматично записване. Използвай JSON резервно копие.',true);}}
+function checkpoint(){history.push({events:clone(events),showNames,showDates,weekStart});if(history.length>50)history.shift();}
+function commit(next){if(!identity){toast('Необходим е вход.',true);return;}checkpoint();events=next;persist();render();}
+function toast(msg,isError=false){const b=$('#message');b.textContent=msg;b.classList.toggle('error',isError);b.classList.add('show');clearTimeout(messageTimer);messageTimer=setTimeout(()=>b.classList.remove('show'),3000);}
+function uniqueId(){let id;do{id='n'+Date.now().toString(36)+'_'+(++idSeq);}while(events.some(x=>x.id===id));return id;}
+function valid(item,excludeId=null,existing=events){
+ if(!isValidShape(item))return 'Попълни валиден ден и час между 10:00 и 22:00, с край след началото.';
+ // Preserve the single overlap present in the provided source data (Friday 15:00–15:30).
+ // Changing only name/type must not require the user to correct that pre-existing overlap.
+ const prior=existing.find(e=>e.id===excludeId);
+ if(prior&&sameTime(prior,item))return '';
+ const collided=existing.find(e=>e.id!==excludeId&&overlap(e,item));
+ if(collided)return 'Интервалът се застъпва с '+(collided.type==='busy'?'зает':'свободен')+' час '+fmt(collided.start)+'–'+fmt(collided.end)+' ('+DAYS[collided.day]+').';
+ return '';
+}
+function groupsForDay(dayEvents){
+ const sorted=[...dayEvents].sort((a,b)=>a.start-b.start||a.end-b.end);const result=[];
+ for(const ev of sorted){let group=result[result.length-1];if(!group||ev.start>=group.maxEnd){group={maxEnd:ev.end,items:[]};result.push(group);}group.items.push(ev);group.maxEnd=Math.max(group.maxEnd,ev.end);}
+ const placement=new Map();
+ for(const group of result){const endByColumn=[];const slots=[];
+  for(const ev of group.items){let c=endByColumn.findIndex(end=>end<=ev.start);if(c<0){c=endByColumn.length;endByColumn.push(0);}endByColumn[c]=ev.end;slots.push([ev,c]);}
+  for(const [ev,c] of slots)placement.set(ev.id,{column:c,count:endByColumn.length});
+ }
+ return placement;
+}
+function render(){
+ const header=$('#dayHeaders'),axis=$('#timeAxis'),lanes=$('#lanes');header.replaceChildren();
+ const clock=document.createElement('div');clock.className='day-title time-title';clock.textContent='◷';header.append(clock);
+ DAYS.forEach((d,i)=>{const e=document.createElement('div');e.className='day-title';e.textContent=d;
+  if(showDates){const sub=document.createElement('span');sub.className='day-date';sub.textContent=dateFormatter.format(dateForWeekday(i));e.append(sub);}
+  header.append(e);
+ });
+ const month=$('#monthStrip');month.hidden=!showDates;
+ document.querySelector('.calendar').classList.toggle('has-dates',showDates);
+ if(showDates)$('#monthTitle').textContent=monthRangeTitle();
+ $('#dateControls').hidden=!showDates;
+ $('#weekDate').value=weekStart;
+ axis.replaceChildren();for(let m=START;m<=END;m+=60){let e=document.createElement('div');e.className='tick'+(m===START?' first':m===END?' last':'');e.style.top=(m-START)+'px';e.textContent=fmt(m);axis.append(e);}
+ lanes.replaceChildren();
+ for(let d=0;d<7;d++){
+  const lane=document.createElement('div');lane.className='lane';lane.dataset.day=d;
+  lane.title='Натисни празно място, за да добавиш час';
+  const list=events.filter(e=>e.day===d);const layout=groupsForDay(list);
+  for(const slot of list){
+   const pos=layout.get(slot.id),el=document.createElement('div');
+   const duration=slot.end-slot.start;
+   el.className='slot '+slot.type+(pos.count>1?' narrow':'')+(duration<=60?' compact':'');
+   el.style.top=(slot.start-START+3)+'px';el.style.height=Math.max(19,duration-6)+'px';
+   el.style.left='calc('+(pos.column*100/pos.count)+'% + 4px)';
+   el.style.width='calc('+(100/pos.count)+'% - 8px)';
+   el.dataset.id=slot.id;el.tabIndex=0;el.setAttribute('role','button');
+   const kind=slot.type==='free'?'Свободен':'Зает';
+   const visibleLabel=visibleName(slot);
+   const editable=canEdit(slot);el.classList.toggle('read-only',!editable);
+   el.setAttribute('aria-label',kind+' час, '+DAYS[slot.day]+', '+fmt(slot.start)+'–'+fmt(slot.end)+(visibleLabel?', '+visibleLabel:'')+(editable?'. Натисни за редактиране или влачи.':'. Само за преглед.'));
+   const slotOwner=ownerName(slot);
+   el.title=kind+' '+fmt(slot.start)+'–'+fmt(slot.end)+(visibleLabel?' · '+visibleLabel:'')+(identity?.role==='admin'&&slotOwner?' · Гост: '+slotOwner:'')+(canMove(slot)?' · Редактирай или премести':editable?' · Можеш да резервираш този свободен час':' · Чужд резервиран час');
+   if(visibleLabel){const label=document.createElement('span');label.className='slot-label';label.textContent=visibleLabel;el.append(label);}
+   const hrs=document.createElement('span');hrs.className='hours';hrs.textContent=fmt(slot.start)+'–'+fmt(slot.end);el.append(hrs);
+   el.addEventListener('pointerdown',e=>startDrag(e,slot.id));
+   el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openEditor(slot.id);}});
+   lane.append(el);
+  }
+  lane.addEventListener('click',e=>{if(e.target.closest('.slot')||drag||!$('#backdrop').hidden)return;createAtLane(e,lane);});
+  lanes.append(lane);
+ }
+ const nFree=events.filter(e=>e.type==='free'),nBusy=events.filter(e=>e.type==='busy');
+ $('#stats').textContent=nFree.length+' свободни · '+nBusy.length+' заети · '+(nFree.reduce((a,b)=>a+b.end-b.start,0)/60).toLocaleString('bg-BG',{maximumFractionDigits:1})+' ч. свободно време';
+ $('#namesBtn').textContent=showNames?'◉ Скрий имената':'◎ Покажи имената';
+ $('#namesBtn').classList.toggle('toggle-on',!showNames);
+ $('#namesBtn').setAttribute('aria-pressed',String(!showNames));
+ $('#datesBtn').textContent=showDates?'▦ Скрий датите':'▦ Покажи датите';
+ $('#datesBtn').classList.toggle('toggle-on',showDates);
+ $('#datesBtn').setAttribute('aria-pressed',String(showDates));
+ $('#undoBtn').disabled=history.length===0||!identity;
+ const admin=identity?.role==='admin',guest=identity?.role==='guest';
+ for(const id of ['importBtn','exportBtn','resetBtn','icsImportBtn','guestsBtn'])$('#'+id).hidden=!admin;
+ $('#switchGuestBtn').hidden=!guest;
+ $('#identityBadge').hidden=!identity;
+ $('#identityBadge').textContent=identity?(admin?'Администратор: ':'Гост: ')+identity.name:'';
+ $('#addBtn').disabled=!identity;$('#icsExportBtn').disabled=!identity;
+ $('#stats').textContent+=(guest?' · Другите имена са скрити':'');
+}
+function createAtLane(e,lane){if(!identity)return;
+ const rect=lane.getBoundingClientRect();const clicked=Math.max(START,Math.min(END-10,Math.round((START+e.clientY-rect.top)/10)*10));
+ const day=Number(lane.dataset.day);
+ const spans=events.filter(x=>x.day===day).sort((a,b)=>a.start-b.start);
+ let gapStart=START,gapEnd=END;
+ for(const x of spans){if(clicked>=x.start&&clicked<x.end){gapStart=x.end;continue;}if(x.end<=clicked)gapStart=Math.max(gapStart,x.end);if(x.start>clicked){gapEnd=Math.min(gapEnd,x.start);break;}}
+ let start=Math.max(gapStart,clicked);
+ if(start>=gapEnd){start=clicked;gapEnd=Math.min(END,clicked+60);}
+ const end=Math.min(gapEnd,start+60);
+ openEditor(null,{type:'free',day,start,end:Math.max(start+10,end),label:''});
+}
+function openEditor(id=null,preset=null){
+ if(!identity)return;
+ editing=id;const item=id?events.find(x=>x.id===id):(preset||{type:'free',day:0,start:840,end:900,label:''});if(!item)return;
+ if(id&&!canEdit(item)){toast('Този час е зает от друг потребител. Можеш да редактираш само своите записи или общите свободни часове.',true);return;}
+ $('#dialogTitle').textContent=id?'Редактирай '+(item.type==='busy'?'зает':'свободен')+' час':'Добави час';
+ $('#editType').value=item.type;$('#editDay').value=String(item.day);$('#editLabel').value=item.label||'';
+ $('#editStart').value=fmt(item.start);$('#editEnd').value=fmt(item.end);
+ const unclaimed=Boolean(id)&&identity.role==='guest'&&!item.ownerId&&item.type==='free';
+ $('#editDay').disabled=unclaimed;$('#editStart').disabled=unclaimed;$('#editEnd').disabled=unclaimed;
+ $('#deleteBtn').hidden=!id||!canDelete(item);
+ const owner=ownerName(item);$('#ownerInfo').hidden=identity.role!=='admin'||!owner;
+ $('#ownerInfo').textContent=owner?'Създаден / резервиран от гост: '+owner:'';
+ $('#formError').hidden=true;$('#backdrop').hidden=false;$('#editLabel').focus();
+}
+function closeEditor(){$('#backdrop').hidden=true;editing=null;}
+// A booked slot cannot remain visually free when it has an attendee or label.
+// Keep manually marked occupied slots occupied even without a name.
+function namedSlotType(type,label){return type==='free'&&label.trim()?'busy':type;}
+function saveEditor(e){
+ e.preventDefault();if(!identity)return;const label=$('#editLabel').value.trim();
+ const prior=editing?events.find(s=>s.id===editing):null;
+ if(prior&&!canEdit(prior)){toast('Нямаш права за този запис.',true);closeEditor();return;}
+ const item={id:editing||uniqueId(),type:namedSlotType($('#editType').value,label),day:Number($('#editDay').value),start:parse($('#editStart').value),end:parse($('#editEnd').value),label,ownerId:identity.role==='guest'?identity.id:(prior?.ownerId||''),icsUid:prior?.icsUid||''};
+ const error=valid(item,editing);if(error){$('#formError').textContent=error;$('#formError').hidden=false;return;}
+ const becameBusy=Boolean(label)&&item.type==='busy'&&(!prior||prior.type==='free');
+ const old=Boolean(editing);const next=editing?events.map(s=>s.id===editing?item:s):[...events,item];
+ commit(next);closeEditor();toast(becameBusy?'Часът вече е зает и защрихован, защото е добавено име.':old?'Часът е променен.':'Добавен е '+(item.type==='busy'?'зает':'свободен')+' час.');
+}
+function startDrag(e,id){if(e.button!==0||!$('#backdrop').hidden||drag||!identity)return;const item=events.find(s=>s.id===id);if(!item)return;
+ if(!canMove(item)){
+  if(canEdit(item)){e.preventDefault();openEditor(id);return;}
+  toast('Чуждите заети часове могат само да се преглеждат.',true);return;
+ }
+ e.preventDefault();const r=e.currentTarget.getBoundingClientRect();drag={id,item:clone(item),startX:e.clientX,startY:e.clientY,offsetY:e.clientY-r.top,moved:false,source:e.currentTarget,ghost:null,preview:null,target:null};
+ window.addEventListener('pointermove',moveDrag,{passive:false});window.addEventListener('pointerup',endDrag);window.addEventListener('pointercancel',cancelDrag);
+}
+function dragTarget(x,y){
+ const lane=[...document.querySelectorAll('.lane')].find(el=>{const r=el.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;});if(!lane)return null;
+ const rect=lane.getBoundingClientRect(),duration=drag.item.end-drag.item.start;
+ let start=Math.max(START,Math.min(END-duration,Math.round((START+y-rect.top-drag.offsetY)/10)*10));
+ let item={...drag.item,day:Number(lane.dataset.day),start,end:start+duration};return {lane,item,error:valid(item,drag.id)};
+}
+function moveDrag(e){if(!drag)return;e.preventDefault();const distance=Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY);if(distance<7&&!drag.moved)return;
+ if(!drag.moved){drag.moved=true;drag.source.classList.add('drag-source');const ghost=document.createElement('div');ghost.className='drag-ghost '+drag.item.type;ghost.style.width='145px';ghost.style.height=Math.max(42,Math.min(96,drag.item.end-drag.item.start-10))+'px';ghost.textContent=(visibleName(drag.item)?visibleName(drag.item)+' · ':'')+fmt(drag.item.start)+'–'+fmt(drag.item.end);document.body.append(ghost);drag.ghost=ghost;}
+ drag.ghost.style.left=(e.clientX+13)+'px';drag.ghost.style.top=(e.clientY+10)+'px';
+ drag.preview?.remove();drag.preview=null;document.querySelectorAll('.hover-lane').forEach(x=>x.classList.remove('hover-lane'));
+ drag.target=dragTarget(e.clientX,e.clientY);if(!drag.target)return;
+ const {lane,item,error}=drag.target;lane.classList.add('hover-lane');const slot=document.createElement('div');slot.className='drop-preview'+(error?' invalid':'');slot.style.top=(item.start-START+3)+'px';slot.style.height=(item.end-item.start-6)+'px';slot.style.left='4px';slot.style.right='4px';slot.textContent=fmt(item.start)+'–'+fmt(item.end)+(error?' ×':' ✓');lane.append(slot);drag.preview=slot;
+}
+function cleanDrag(){if(!drag)return;drag.ghost?.remove();drag.preview?.remove();drag.source?.classList.remove('drag-source');document.querySelectorAll('.hover-lane').forEach(x=>x.classList.remove('hover-lane'));drag=null;window.removeEventListener('pointermove',moveDrag);window.removeEventListener('pointerup',endDrag);window.removeEventListener('pointercancel',cancelDrag);}
+function endDrag(){if(!drag)return;const {moved,target,id}=drag;cleanDrag();if(!moved){openEditor(id);return;}
+ if(!target){toast('Пусни квадратчето върху колона с ден от седмицата.',true);return;}
+ if(target.error){toast(target.error,true);return;}
+ const prev=events.find(x=>x.id===id);if(sameTime(prev,target.item))return;
+ commit(events.map(x=>x.id===id?target.item:x));toast('Преместено в '+DAYS[target.item.day]+' '+fmt(target.item.start)+'–'+fmt(target.item.end)+'.');
+}
+function cancelDrag(){cleanDrag();}
+function exportJson(){
+ if(!requireAdmin())return;
+ const data={format:'weekly-schedule',version:5,exportedAt:new Date().toISOString(),timezone:TIMEZONE,showNames,showDates,weekStart,events:events.map(x=>({...x})),accounts};
+ const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});downloadBlob(blob,'sedmichen_grafik_rezervno_kopie.json');toast('Създадено е JSON резервно копие (с имената).');
+}
+function downloadBlob(blob,name){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+async function importJson(file){
+ if(!file||!requireAdmin())return;try{
+  const data=JSON.parse(await file.text());let next,visible=true,datesVisible=showDates,importWeekStart=weekStart;
+  if(Array.isArray(data.events)){
+   if(data.events.length>350)throw Error('Прекалено много записи.');
+   next=data.events.map(normalize);visible=data.showNames!==false;datesVisible=data.showDates===true;importWeekStart=mondayOfWeek(data.weekStart||weekStart);
+   if(next.some(x=>!isValidShape(x)))throw Error('Невалиден ден, тип или час.');
+   if(new Set(next.map(x=>x.id)).size!==next.length)throw Error('Повтарящи се идентификатори.');
+   // Allow exactly the original Friday overlapping occupied pair, if imported unchanged.
+   for(let i=0;i<next.length;i++)for(let j=i+1;j<next.length;j++){
+    if(!overlap(next[i],next[j]))continue;
+    const ids=[next[i].id,next[j].id].sort().join(',');
+    if(ids!=='b8,b9'||!sameTime(next[i],INITIAL_BUSY[7])||!sameTime(next[j],INITIAL_BUSY[8])){
+     // The order of b8 and b9 is not significant.
+     const pair=[next[i],next[j]];if(!(ids==='b8,b9'&&pair.some(x=>sameTime(x,INITIAL_BUSY[7])&&x.id==='b8')&&pair.some(x=>sameTime(x,INITIAL_BUSY[8])&&x.id==='b9')))throw Error('Застъпващи се записи.');
+    }
+   }
+  }else if(Array.isArray(data.free)){
+   if(data.free.length>300)throw Error('Прекалено много записи.');
+   const legacy=data.free.map((x,i)=>normalize({...x,id:'old'+i,type:'free'},i));
+   if(legacy.some(x=>!isValidShape(x)))throw Error('Невалиден свободен час.');
+   next=[...clone(INITIAL_BUSY),...legacy];
+   for(const x of legacy){const error=valid(x,null,[...INITIAL_BUSY,...legacy.filter(y=>y.id!==x.id)]);if(error)throw Error(error);}
+  }else{throw Error('Неподдържан формат.');}
+  if(!confirm('Да се замени ли настоящият график с '+next.length+' записа от файла?'))return;
+  checkpoint();events=next;showNames=visible;showDates=datesVisible;weekStart=importWeekStart;
+  if(data.accounts?.admin&&Array.isArray(data.accounts.guests)&&confirm('Резервното копие съдържа и акаунти. Да се възстановят ли също регистрираните гости и ПИН данните?')){accounts=checkAccounts(data.accounts);saveAccounts();}
+  persist();render();toast('Графикът е възстановен.');
+ }catch(err){toast('Грешка при импорт: '+err.message,true);}finally{$('#fileImport').value='';}
+}
+function roundedRect(ctx,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function clippedText(ctx,text,maxWidth){if(ctx.measureText(text).width<=maxWidth)return text;let s=text;while(s&&ctx.measureText(s+'…').width>maxWidth)s=s.slice(0,-1);return s+'…';}
+function pngExport(){
+ try{
+ const W=1720,M=42,AX=90,HEAD=showDates?167:115,DAYW=(W-M*2-AX)/7,SC=1.35,TOTAL=END-START,H=HEAD+TOTAL*SC+65;
+ const canvas=document.createElement('canvas');canvas.width=W*1.4;canvas.height=H*1.4;
+ const c=canvas.getContext('2d');c.scale(1.4,1.4);c.fillStyle='#ffffff';c.fillRect(0,0,W,H);
+ c.fillStyle='#172e51';c.font='bold 34px Arial,sans-serif';c.textAlign='left';c.fillText('Седмичен график',M,49);
+ c.fillStyle='#eaf2fe';c.fillRect(M,showDates?71:HEAD-51,W-2*M,showDates?HEAD-71:50);
+ if(showDates){c.fillStyle='#1d4975';c.font='bold 23px Arial,sans-serif';c.textAlign='center';c.fillText(monthRangeTitle(),M+AX+(W-M*2-AX)/2,99);}
+ c.strokeStyle='#cddcea';c.lineWidth=1;
+ c.textAlign='center';c.fillStyle='#172e51';c.font='bold 20px Arial,sans-serif';
+ for(let d=0;d<7;d++){
+  const x=M+AX+(d+.5)*DAYW;
+  c.fillText(DAYS[d],x,showDates?136:HEAD-20);
+  if(showDates){c.fillStyle='#476685';c.font='bold 15px Arial,sans-serif';c.fillText(dateFormatter.format(dateForWeekday(d)),x,157);c.fillStyle='#172e51';c.font='bold 20px Arial,sans-serif';}
+ }
+ for(let d=0;d<=7;d++){const x=M+AX+d*DAYW;c.beginPath();c.moveTo(x,showDates?71:HEAD-51);c.lineTo(x,HEAD+TOTAL*SC);c.stroke();}
+ for(let m=START;m<=END;m+=60){const y=HEAD+(m-START)*SC;c.strokeStyle='#dce6f0';c.beginPath();c.moveTo(M+AX,y);c.lineTo(W-M,y);c.stroke();c.fillStyle='#57708b';c.font='bold 16px Arial,sans-serif';c.textAlign='center';c.fillText(fmt(m),M+AX/2,y+(m===START?16:-5));}
+ for(let d=0;d<7;d++){
+  const dayEvents=events.filter(x=>x.day===d);const layout=groupsForDay(dayEvents);
+  for(const item of dayEvents){
+   const pos=layout.get(item.id),slotW=DAYW/pos.count-8,x=M+AX+d*DAYW+pos.column*DAYW/pos.count+4;
+   const y=HEAD+(item.start-START)*SC+4,h=(item.end-item.start)*SC-8;
+   c.save();roundedRect(c,x,y,slotW,h,10);c.clip();
+   c.fillStyle=item.type==='busy'?'#f7f9fc':'#ffffff';c.fillRect(x,y,slotW,h);
+   if(item.type==='busy'){
+    c.strokeStyle='#e0e7f0';c.lineWidth=8;
+    for(let diag=-h;diag<slotW+h;diag+=20){c.beginPath();c.moveTo(x+diag,y+h);c.lineTo(x+diag+h,y);c.stroke();}
+   }
+   c.restore();roundedRect(c,x,y,slotW,h,10);c.strokeStyle=item.type==='busy'?'#c8d4e5':'#00a880';c.lineWidth=3;c.stroke();
+   const visible=visibleName(item);const fontSize=pos.count>1?13:17;
+   if(visible){c.font='bold '+fontSize+'px Arial,sans-serif';c.fillStyle=item.type==='busy'?'#253650':'#0b5f50';c.textAlign='center';c.fillText(clippedText(c,item.label,slotW-14),x+slotW/2,y+(h<55?19:26));}
+   const timeY=y+(visible?(h<55?38:h/2+20):h/2+7);
+   c.fillStyle=item.type==='busy'?'#5e6e86':'#152a45';c.font='bold '+(pos.count>1?11:Math.min(19,slotW/11))+'px Arial,sans-serif';c.textAlign='center';c.fillText(clippedText(c,fmt(item.start)+'–'+fmt(item.end),slotW-8),x+slotW/2,Math.min(y+h-6,timeY));
+  }
+ }
+ const name=showNames?'sedmichen_grafik.png':'sedmichen_grafik_anonimen.png';
+ canvas.toBlob(blob=>{if(blob){downloadBlob(blob,name);toast(showNames?'Изтеглено е PNG изображение.':'Изтеглено е анонимно PNG изображение.');}else toast('Грешка при генериране на PNG.',true);},'image/png');
+ }catch(err){toast('Грешка при генериране на PNG: '+err.message,true);}
+}
+
+// Offline identity: user-interface level restrictions only. No security boundary against local file inspection.
+function checkAccounts(obj){
+ const admin=obj?.admin&&typeof obj.admin==='object'&&/^.{1,48}$/.test(obj.admin.name||'')&&typeof obj.admin.hash==='string'&&typeof obj.admin.salt==='string'?{...obj.admin,id:'admin'}:null;
+ const guests=Array.isArray(obj?.guests)?obj.guests.filter(g=>typeof g.id==='string'&&typeof g.name==='string'&&g.name.length<=48&&typeof g.hash==='string'&&typeof g.salt==='string').slice(0,200):[];
+ return {admin,guests};
+}
+function loadAccounts(){try{return checkAccounts(JSON.parse(localStorage.getItem(AUTH_STORE)));}catch{return {admin:null,guests:[]};}}
+function saveAccounts(){localStorage.setItem(AUTH_STORE,JSON.stringify(accounts));}
+async function pinHash(pin,salt){
+ if(!globalThis.crypto?.subtle)throw Error('Браузърът не поддържа криптографско хеширане на ПИН. Отвори файла с актуален Chrome или Edge.');
+ const raw=new TextEncoder().encode('schedule-v1:'+salt+':'+pin);
+ const arr=new Uint8Array(await crypto.subtle.digest('SHA-256',raw));
+ return Array.from(arr,v=>v.toString(16).padStart(2,'0')).join('');
+}
+function newSalt(){const a=new Uint8Array(16);crypto.getRandomValues(a);return Array.from(a,v=>v.toString(16).padStart(2,'0')).join('');}
+function canEdit(item){return identity?.role==='admin'||identity?.role==='guest'&&(item.ownerId===identity.id||(!item.ownerId&&item.type==='free'));}
+function canMove(item){return identity?.role==='admin'||identity?.role==='guest'&&item.ownerId===identity.id;}
+function canDelete(item){return canMove(item);}
+function ownerName(item){return accounts.guests.find(x=>x.id===item.ownerId)?.name||'';}
+function visibleName(item){return showNames&&item.label&&(identity?.role==='admin'||item.ownerId===identity?.id)?item.label:'';}
+function requireAdmin(){if(identity?.role==='admin')return true;toast('Тази функция е достъпна само за администратор.',true);return false;}
+function updateAuthView(){
+ const setup=!accounts.admin,role=setup?'admin':$('#authRole').value;
+ $('#authRoleField').hidden=setup;
+ $('#authRole').value=role;
+ $('#authTitle').textContent=setup?'Първоначална настройка на администратор':role==='admin'?'Вход като администратор':'Вход като гост';
+ $('#authNameField').hidden=!setup&&role==='admin';
+ $('#authName').required=setup||role==='guest';
+ if(setup){$('#authName').value=$('#authName').value||'Администратор';$('#authIntro').textContent='Създай еднократно име и 4-цифрен ПИН за администратора.';}
+ else $('#authIntro').textContent=role==='admin'?'Въведи администраторския ПИН. След вход няма смяна към гост в тази сесия.':'Въведи име и 4-цифрен ПИН. При ново име се създава гост, а при съществуващо — проверка на ПИН.';
+ $('#authHint').textContent=setup?'След първоначалната настройка администраторът остава влязъл за текущата сесия. За гост трябва да се отвори нова браузърна сесия.':role==='admin'?'Администраторът вижда всички записи и имена. След вход остава администратор до края на браузърната сесия.':'Гостите виждат всички часове, но никога имената на другите гости; могат да резервират общи свободни часове и да променят само своите.';
+ $('#authSubmit').textContent=setup?'Създай администратор': 'Влез';
+ $('#authError').hidden=true;
+}
+function showAuth(){
+ if(identity){$('#authBackdrop').hidden=true;render();return;}
+ $('#authBackdrop').hidden=false;
+ $('#authPin').value='';
+ if(accounts.admin){$('#authRole').value='guest';$('#authName').value='';}
+ updateAuthView();
+ $('#authNameField').hidden?$('#authPin').focus():$('#authName').focus();
+}
+async function signIn(e){
+ e.preventDefault();const pin=$('#authPin').value;
+ const name=$('#authName').value.trim().replace(/\s+/g,' ');
+ const error=$('#authError');error.hidden=true;
+ try{
+  if(!/^\d{4}$/.test(pin))throw Error('ПИН кодът трябва да съдържа точно 4 цифри.');
+  let role=accounts.admin?$('#authRole').value:'admin';
+  if(role==='admin'){
+   if(!accounts.admin){
+    if(name.length<2||name.length>48)throw Error('Въведи име от 2 до 48 знака.');
+    const salt=newSalt();accounts.admin={id:'admin',name,hash:await pinHash(pin,salt),salt};saveAccounts();
+   }else if(await pinHash(pin,accounts.admin.salt)!==accounts.admin.hash)throw Error('Невалиден администраторски ПИН.');
+   identity={role:'admin',id:'admin',name:accounts.admin.name};
+  }else{
+   if(name.length<2||name.length>48)throw Error('Името трябва да е от 2 до 48 знака.');
+   let guest=accounts.guests.find(g=>g.name.toLocaleLowerCase('bg-BG')===name.toLocaleLowerCase('bg-BG'));
+   if(guest){if(await pinHash(pin,guest.salt)!==guest.hash)throw Error('За това име е регистриран различен ПИН.');}
+   else{
+    const salt=newSalt();guest={id:'guest_'+crypto.randomUUID().replaceAll('-',''),name,salt,hash:await pinHash(pin,salt)};
+    if(accounts.guests.length>=200)throw Error('Достигнат е лимитът от 200 гости.');
+    accounts.guests.push(guest);saveAccounts();
+   }
+   identity={role:'guest',id:guest.id,name:guest.name};
+  }
+  sessionStorage.setItem(SESSION_STORE,JSON.stringify(identity));history=[];
+  $('#authBackdrop').hidden=true;render();toast('Влезе като '+(role==='admin'?'администратор':'гост')+': '+identity.name+'.');
+ }catch(err){error.textContent=err.message;error.hidden=false;}
+}
+function restoreSession(){
+ try{
+  const s=JSON.parse(sessionStorage.getItem(SESSION_STORE));if(s?.role==='admin'&&accounts.admin&&s.id==='admin')identity={role:'admin',id:'admin',name:accounts.admin.name};
+  if(s?.role==='guest'){const g=accounts.guests.find(x=>x.id===s.id);if(g)identity={role:'guest',id:g.id,name:g.name};}
+ }catch{}
+}
+function renderGuests(){
+ const area=$('#guestsList');area.replaceChildren();
+ if(!accounts.guests.length){area.textContent='Все още няма регистрирани гости.';return;}
+ for(const g of accounts.guests){
+  const row=document.createElement('div');const bookings=events.filter(x=>x.ownerId===g.id&&x.type==='busy').length;
+  row.textContent=g.name+' — '+bookings+' заети часа';area.append(row);
+ }
+}
+async function enterFullscreen(){
+ const v=$('#viewport');try{
+  if(v.requestFullscreen){await v.requestFullscreen();return;}
+ }catch{}
+ v.classList.add('fallback-fullscreen');
+}
+async function exitFullscreen(){const v=$('#viewport');if(document.fullscreenElement)await document.exitFullscreen();v.classList.remove('fallback-fullscreen');}
+// ICS (iCalendar) import/export for Google Calendar — data is a weekly template, not a date-specific database.
+function icsEscape(s){return String(s).replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');}
+function icsUnescape(s){return String(s).replace(/\\([\\nN,;])/g,(m,c)=>c==='n'||c==='N'?'\n':c);}
+function icsFold(line){const enc=new TextEncoder();let rows=[''];for(const ch of line){const i=rows.length-1;const limit=i===0?75:74;if(enc.encode(rows[i]+ch).length>limit)rows.push(' '+ch);else rows[i]+=ch;}return rows.join('\r\n');}
+function icsStamp(d){return String(d.getUTCFullYear())+pad2(d.getUTCMonth()+1)+pad2(d.getUTCDate())+'T'+pad2(d.getUTCHours())+pad2(d.getUTCMinutes())+pad2(d.getUTCSeconds())+'Z';}
+function icsLocalDate(day,mins){const d=dateForWeekday(day),stamp=isoLocal(d).replaceAll('-','');return stamp+'T'+pad2(Math.floor(mins/60))+pad2(mins%60)+'00';}
+function dateFromStamp(stamp){return stamp.slice(0,4)+'-'+stamp.slice(4,6)+'-'+stamp.slice(6,8);}
+function icsTimeAndDay(stamp){if(!/^\d{8}T\d{6}Z?$/.test(stamp))return null;
+ let dateIso=dateFromStamp(stamp),minute=Number(stamp.slice(9,11))*60+Number(stamp.slice(11,13));
+ if(stamp.endsWith('Z')){
+  const dt=new Date(Date.UTC(+stamp.slice(0,4),+stamp.slice(4,6)-1,+stamp.slice(6,8),+stamp.slice(9,11),+stamp.slice(11,13),+stamp.slice(13,15)));
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:TIMEZONE,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(dt).map(x=>[x.type,x.value]));
+  dateIso=parts.year+'-'+parts.month+'-'+parts.day;minute=Number(parts.hour)*60+Number(parts.minute);
+ }
+ return {dateIso,minute};
+}
+function exportIcs(){
+ if(!identity)return;
+ const selected=identity.role==='admin'?events:events.filter(e=>e.ownerId===identity.id&&e.type==='busy');
+ if(!selected.length){toast('Няма твои резервирани часове за изнасяне.',true);return;}
+ const startDescription=dateFormatter.format(dateForWeekday(0));
+ if(!confirm('Google Calendar (.ics) за седмицата, започваща '+startDescription+' ('+weekStart+').\n'+(identity.role==='admin'?'Ще се изнесат всички '+selected.length+' часа и техните имена.':'Ще се изнесат само твоите '+selected.length+' заети часа.')+'\nДа продължа ли?'))return;
+ const stamp=icsStamp(new Date());
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Weekly BG Schedule//Google Calendar ICS//BG','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:'+icsEscape('Седмичен график'),'X-WR-TIMEZONE:'+TIMEZONE,'X-GRAFIK-WEEK:'+weekStart,
+ 'BEGIN:VTIMEZONE','TZID:Europe/Sofia','X-LIC-LOCATION:Europe/Sofia',
+ 'BEGIN:DAYLIGHT','TZOFFSETFROM:+0200','TZOFFSETTO:+0300','TZNAME:EEST','DTSTART:19700329T030000','RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU','END:DAYLIGHT',
+ 'BEGIN:STANDARD','TZOFFSETFROM:+0300','TZOFFSETTO:+0200','TZNAME:EET','DTSTART:19701025T040000','RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU','END:STANDARD','END:VTIMEZONE'];
+ for(const ev of selected){
+  const uid=ev.icsUid||('sedmichen-'+ev.id+'-'+weekStart+'@local.calendar');
+  lines.push('BEGIN:VEVENT','UID:'+icsEscape(uid),'DTSTAMP:'+stamp,'DTSTART;TZID='+TIMEZONE+':'+icsLocalDate(ev.day,ev.start),'DTEND;TZID='+TIMEZONE+':'+icsLocalDate(ev.day,ev.end),
+   'SUMMARY:'+icsEscape(ev.label|| (ev.type==='free'?'Свободен час':'Зает час')),'TRANSP:'+(ev.type==='free'?'TRANSPARENT':'OPAQUE'),'X-GRAFIK-TYPE:'+ev.type,'X-GRAFIK-ID:'+ev.id,'END:VEVENT');
+ }
+ lines.push('END:VCALENDAR');
+ const content=lines.map(icsFold).join('\r\n')+'\r\n';downloadBlob(new Blob(['\ufeff',content],{type:'text/calendar;charset=utf-8'}),'sedmichen_grafik_'+weekStart+'.ics');
+ toast('Изтеглен е Google Calendar .ics за седмицата от '+startDescription+'.');
+}
+function parseIcs(text){
+ const unfolded=text.replace(/^\ufeff/,'').replace(/\r\n[ \t]|\n[ \t]/g,'').replace(/\r\n?/g,'\n');
+ const raw=unfolded.split('\n');let inEvent=false,event=null;const entries=[];
+ for(const line of raw){const value=line.trimEnd();if(value==='BEGIN:VEVENT'){inEvent=true;event={};continue;}
+  if(value==='END:VEVENT'){if(inEvent&&event)entries.push(event);inEvent=false;event=null;continue;}
+  if(!inEvent)continue;const colon=value.indexOf(':');if(colon<0)continue;
+  const head=value.slice(0,colon),key=head.split(';')[0].toUpperCase();
+  event[key]={value:value.slice(colon+1),params:head.slice(key.length).toUpperCase()};
+ }
+ return entries;
+}
+async function importIcs(file){
+ if(!file||!requireAdmin())return;
+ try{
+  const text=await file.text();if(text.length>2e6)throw Error('ICS файлът е твърде голям.');
+  if(!/BEGIN:VCALENDAR/.test(text))throw Error('Не е валиден календарен файл.');
+  const list=parseIcs(text);if(!list.length)throw Error('Няма събития (VEVENT) в файла.');
+  const mon=dateLocal(weekStart),mondayMs=Date.UTC(mon.getFullYear(),mon.getMonth(),mon.getDate());
+  const candidates=[];let notInWeek=0,invalid=0;
+  for(const row of list){
+   if(!row.DTSTART||!row.DTEND){invalid++;continue;}
+   const a=row.DTSTART,b=row.DTEND;
+   if(!/^\d{8}T\d{6}Z?$/.test(a.value)||!/^\d{8}T\d{6}Z?$/.test(b.value)) {invalid++;continue;}
+   if((a.params.includes('TZID=')&&!a.params.includes('TZID=EUROPE/SOFIA'))||(b.params.includes('TZID=')&&!b.params.includes('TZID=EUROPE/SOFIA'))){invalid++;continue;}
+   const sa=icsTimeAndDay(a.value),sb=icsTimeAndDay(b.value);
+   if(!sa||!sb){invalid++;continue;}
+   const da=dateLocal(sa.dateIso),db=dateLocal(sb.dateIso);
+   if(!da||!db){invalid++;continue;}
+   const delta=Math.round((Date.UTC(da.getFullYear(),da.getMonth(),da.getDate())-mondayMs)/86400000);
+   if(delta<0||delta>=7){notInWeek++;continue;}
+   if(sa.dateIso!==sb.dateIso||sa.minute<START||sb.minute>END||sa.minute>=sb.minute){invalid++;continue;}
+   const label=icsUnescape(row.SUMMARY?.value||'').slice(0,60);
+   const free=row['X-GRAFIK-TYPE']?.value==='free'||row.TRANSP?.value==='TRANSPARENT';
+   const type=free&&!label||free&&label==='Свободен час'?'free':'busy';
+   candidates.push({id:uniqueId()+'ics'+candidates.length,day:delta,start:sa.minute,end:sb.minute,type,label:type==='free'?'':label,ownerId:'',icsUid:icsUnescape(row.UID?.value||'')});
+  }
+  if(!candidates.length)throw Error('Няма подходящи събития за избраната седмица ('+weekStart+'). Прескочени: '+notInWeek+' извън седмицата, '+invalid+' невалидни/извън 10–22 ч.');
+  if(!confirm('Ще импортирам '+candidates.length+' събития от файла за седмицата '+weekStart+'.\nСъбитията извън тази седмица няма да се добавят ('+notInWeek+').\nПри застъпване със зает час събитието ще бъде пропуснато; общите свободни полета могат да се разделят. Да продължа ли?'))return;
+  const next=clone(events);let added=0,skipped=0;
+  for(const cand of candidates){
+   const duplicate=next.some(x=>(cand.icsUid&&x.icsUid===cand.icsUid)||(sameTime(x,cand)&&x.type===cand.type&&(x.label===cand.label||(!x.label&&!cand.label))));
+   if(duplicate){skipped++;continue;}
+   if(next.some(x=>x.day===cand.day&&overlap(x,cand)&&x.type==='busy')){skipped++;continue;}
+   if(cand.type==='free'&&next.some(x=>overlap(x,cand))){skipped++;continue;}
+   // Preserve availability outside the imported event: trim or split any free interval it books.
+   const matching=next.filter(x=>x.type==='free'&&overlap(x,cand));
+   for(const f of matching){
+    const index=next.findIndex(x=>x.id===f.id);if(index<0)continue;
+    next.splice(index,1);
+    if(f.start<cand.start)next.push({...f,end:cand.start});
+    if(f.end>cand.end)next.push({...f,id:uniqueId()+'_tail_'+added,start:cand.end});
+   }
+   next.push(cand);added++;
+  }
+  if(!added){toast('Не са добавени събития: '+skipped+' вече съществуват или се застъпват.',true);return;}
+  if(next.length>350)throw Error('Импортът би надвишил 350 записа.');
+  commit(next);toast('Google Calendar: добавени '+added+', пропуснати '+skipped+', извън седмицата '+notInWeek+', невалидни '+invalid+'.');
+ }catch(err){toast('Грешка при Google Calendar импорт: '+err.message,true);}
+ finally{$('#icsImport').value='';}
+}
+function init(){
+ for(const [i,d]of DAYS.entries()){const opt=document.createElement('option');opt.value=i;opt.textContent=d;$('#editDay').append(opt);}
+ $('#addBtn').addEventListener('click',()=>openEditor());
+ $('#cancelBtn').addEventListener('click',closeEditor);
+ $('#backdrop').addEventListener('pointerdown',e=>{if(e.target===$('#backdrop'))closeEditor();});
+ $('#editor').addEventListener('submit',saveEditor);
+ // Show the automatic reservation rule immediately while entering a name.
+ $('#editLabel').addEventListener('input',()=>{if($('#editLabel').value.trim()&&$('#editType').value==='free')$('#editType').value='busy';});
+ $('#deleteBtn').addEventListener('click',()=>{if(!editing)return;const x=events.find(e=>e.id===editing);if(!x||!canDelete(x)){toast('Можеш да изтриваш само свои записи.',true);return;}commit(events.filter(e=>e.id!==editing));closeEditor();toast((x?.type==='busy'?'Заетият':'Свободният')+' час е изтрит. Сега можеш да добавиш нов на това място.');});
+ $('#undoBtn').addEventListener('click',()=>{if(!history.length)return;const prev=history.pop();events=prev.events;showNames=prev.showNames;showDates=prev.showDates;weekStart=prev.weekStart;persist();render();toast('Последната промяна е отменена.');});
+ $('#namesBtn').addEventListener('click',()=>{checkpoint();showNames=!showNames;persist();render();toast(showNames?'Имената са видими.':'Анонимен режим: всички имена/инициали са скрити от графика и PNG.');});
+ $('#datesBtn').addEventListener('click',()=>{checkpoint();showDates=!showDates;persist();render();toast(showDates?'Датите са включени. Избери дата, за да смениш седмицата.':'Датите са скрити.');});
+ $('#weekDate').addEventListener('change',e=>{if(!dateLocal(e.target.value)){e.target.value=weekStart;toast('Избери валидна дата.',true);return;}
+  const next=mondayOfWeek(e.target.value);if(next===weekStart)return;checkpoint();weekStart=next;persist();render();toast('Показана е седмицата от '+dateFormatter.format(dateForWeekday(0))+'.');
+ });
+ function moveWeek(by){const d=dateLocal(weekStart);d.setDate(d.getDate()+by*7);if(d.getFullYear()<1900||d.getFullYear()>2100){toast('Датата е извън допустимия период.',true);return;}checkpoint();weekStart=isoLocal(d);persist();render();}
+ $('#prevWeekBtn').addEventListener('click',()=>moveWeek(-1));
+ $('#nextWeekBtn').addEventListener('click',()=>moveWeek(1));
+ $('#pngBtn').addEventListener('click',pngExport);
+ $('#exportBtn').addEventListener('click',exportJson);
+ $('#icsExportBtn').addEventListener('click',exportIcs);
+ $('#icsImportBtn').addEventListener('click',()=>{if(requireAdmin())$('#icsImport').click();});
+ $('#icsImport').addEventListener('change',e=>importIcs(e.target.files[0]));
+ $('#fullscreenBtn').addEventListener('click',enterFullscreen);
+ $('#exitFullscreen').addEventListener('click',exitFullscreen);
+ document.addEventListener('fullscreenchange',()=>$('#fullscreenBtn').textContent=document.fullscreenElement?'⛶ Цял екран (активен)':'⛶ Цял екран');
+ $('#switchGuestBtn').addEventListener('click',()=>{if(identity?.role!=='guest')return;identity=null;history=[];sessionStorage.removeItem(SESSION_STORE);render();showAuth();});
+ $('#guestsBtn').addEventListener('click',()=>{if(!requireAdmin())return;renderGuests();$('#guestsBackdrop').hidden=false;});
+ $('#closeGuestsBtn').addEventListener('click',()=>$('#guestsBackdrop').hidden=true);
+ $('#authRole').addEventListener('change',updateAuthView);
+ $('#authForm').addEventListener('submit',signIn);
+ $('#importBtn').addEventListener('click',()=>$('#fileImport').click());
+ $('#fileImport').addEventListener('change',e=>importJson(e.target.files[0]));
+ $('#printBtn').addEventListener('click',()=>window.print());
+ $('#resetBtn').addEventListener('click',()=>{if(!requireAdmin())return;if(!confirm('Да се върне първоначалният график? Всички редакции на свободните и заетите часове ще бъдат отменени.'))return;commit(clone(INITIAL));toast('Първоначалният график е възстановен.');});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#backdrop').hidden)closeEditor();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&$('#backdrop').hidden){e.preventDefault();$('#undoBtn').click();}});
+ restoreSession();render();showAuth();
+}
+init();
+})();
+</script>
+</body>
+</html>
